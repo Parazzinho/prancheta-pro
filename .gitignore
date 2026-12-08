@@ -1,0 +1,26 @@
+# Node & Frontend
+node_modules/
+dist/
+
+# Python & PyInstaller
+__pycache__/
+*.pyc
+*.pyo
+build_out/
+*.spec
+
+# .NET Desktop & Plugin build artifacts
+desktop/bin/
+desktop/obj/
+plugin/FM27AssistantPlugin/bin/
+plugin/FM27AssistantPlugin/obj/
+
+# Local user data, dev tools, exports & generated releases
+data/
+exports/
+imports/
+tools/
+release/
+*.log
+.DS_Store
+Thumbs.db

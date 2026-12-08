@@ -1,0 +1,36 @@
+============================================================
+  PRANCHETA PRO - Inteligencia Tatica para Football Manager 27
+============================================================
+
+INSTALACAO RAPIDA (30 SEGUNDOS):
+1. Extraia TODO o conteudo desta pasta em um local fixo do seu PC
+   (ex: C:\Jogos\PranchetaPRO ou Documentos\PranchetaPRO).
+2. Execute "PranchetaPRO.exe".
+   * Aviso do Windows SmartScreen: por ser um app independente novo,
+     o Windows pode exibir "O Windows protegeu o computador".
+     Clique em "Mais informacoes" -> "Executar assim mesmo".
+3. Dentro do Prancheta PRO, clique em "Instalar / Verificar Plugin".
+   Ele detecta automaticamente seu FM27 (Steam, Epic ou Xbox/Game Pass)
+   e instala o BepInEx 6 + plugin de leitura ao vivo em 1 clique.
+4. Abra o Football Manager 27 e carregue seu save!
+
+ATUALIZACOES AUTOMATICAS:
+- Voce NAO precisa baixar o executavel de novo quando sair melhoria ou
+  patch do FM27. O proprio app avisa no topo quando houver versao nova
+  e aplica a atualizacao automaticamente (inclusive a DLL do plugin).
+
+MODULOS PRINCIPAIS:
+- Inicio: Painel executivo, eficacia tatica e calibracao em 1 clique.
+- Prancheta Tatica: 11 titulares reais (Com Posse IP e Sem Posse OOP).
+- Analise & Partidas: xG pro/contra, posse, pontaria e conflitos oficiais da tatica.
+- Dossie Rival: Forma, xG, ameacas e plano de jogo contra o proximo adversario.
+- Bolas Paradas: Ranking de cobradores e posicionamento ideal em escanteios.
+- Beira de Campo (Ao Vivo): Acompanhamento durante o jogo com alertas de substituicao.
+- Treinos: Plano automatico mensal (4 semanas), perfis e aplicacao direta no FM27.
+- Moneyball & Plano de Janela: Scanner de mercado, comparador 1v1 e projecao de caixa.
+- Gestao, Vestuario & Base: Rodizio em dia de jogo, contratos, moral, lideres e emprestados.
+
+REQUISITOS:
+- Windows 10 ou Windows 11 (64 bits)
+- Football Manager 27 (PC — Steam, Epic Games ou Xbox/Microsoft Store)
+- Microsoft Edge WebView2 (ja vem instalado no Windows 10/11)

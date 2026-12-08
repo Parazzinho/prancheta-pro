@@ -1,0 +1,164 @@
+name: Release Prancheta PRO (Auto-Build & OTA)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versão sem o prefixo v (ex: 2.3.0)'
+        required: true
+        type: string
+      notes:
+        description: 'Notas da versão exibidas aos usuários no app'
+        required: false
+        default: 'Melhorias de desempenho e compatibilidade com FM27.'
+        type: string
+      requires_full_update:
+        description: 'Forçar atualização completa (marcar se alterou fm27-core.exe ou PranchetaPRO.exe)'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+
+      - name: Resolver versão da release
+        id: meta
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $ver = "${{ inputs.version }}".TrimStart("v")
+            $notes = "${{ inputs.notes }}"
+            $full = "${{ inputs.requires_full_update }}"
+          } else {
+            $ver = "${{ github.ref_name }}".TrimStart("v")
+            $notes = "Atualização Prancheta PRO v$ver."
+            $full = "false"
+          }
+          echo "version=$ver" >> $env:GITHUB_OUTPUT
+          echo "tag=v$ver" >> $env:GITHUB_OUTPUT
+          echo "notes=$notes" >> $env:GITHUB_OUTPUT
+          echo "requires_full=$full" >> $env:GITHUB_OUTPUT
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Configurar Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Configurar .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Compilar Frontend (100% Offline)
+        shell: pwsh
+        run: |
+          npm ci
+          npm run build
+
+      - name: Compilar PranchetaPRO.exe (.NET 8 + WebView2)
+        shell: pwsh
+        run: |
+          dotnet publish desktop/FM27Assistant.csproj -c Release -r win-x64 --self-contained true -o build_out/desktop
+
+      - name: Compilar fm27-core.exe (PyInstaller)
+        shell: pwsh
+        run: |
+          pip install pyinstaller
+          python -m PyInstaller --noconfirm --clean --onefile --noconsole --name fm27-core --paths core --distpath build_out/core --workpath build_out/pyi_work --specpath build_out core/server.py
+
+      - name: Montar Pacotes OTA + SHA-256 manifest.json
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.meta.outputs.version }}"
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $repo = "${{ github.repository }}"
+          $baseUrl = "https://github.com/$repo/releases/download/$tag"
+
+          $outDir = "release/PranchetaPRO-v$ver-Win64"
+          $fullZip = "release/PranchetaPRO-v$ver-Win64.zip"
+          $distZip = "release/dist-v$ver.zip"
+          $manifestPath = "release/manifest.json"
+
+          New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+          Copy-Item "build_out/desktop/PranchetaPRO.exe" "$outDir/PranchetaPRO.exe" -Force
+          Copy-Item "build_out/core/fm27-core.exe" "$outDir/fm27-core.exe" -Force
+          Copy-Item "dist" "$outDir/dist" -Recurse -Force
+          if (Test-Path "assets/FM27AssistantPlugin.dll") {
+            New-Item -ItemType Directory -Path "$outDir/assets" -Force | Out-Null
+            Copy-Item "assets/FM27AssistantPlugin.dll" "$outDir/assets/FM27AssistantPlugin.dll" -Force
+          }
+          if (Test-Path "LEIA-ME.txt") {
+            Copy-Item "LEIA-ME.txt" "$outDir/LEIA-ME.txt" -Force
+          }
+
+          # Pré-configura update_config.json apontando automaticamente para este repositório!
+          @{
+            auto_check = $true
+            github_repo = $repo
+            manifest_url = ""
+            channel = "stable"
+          } | ConvertTo-Json | Set-Content "$outDir/update_config.json" -Encoding UTF8
+
+          @{ version = $ver; released_at = (Get-Date -Format "yyyy-MM-dd") } | ConvertTo-Json | Set-Content "$outDir/version.json" -Encoding UTF8
+
+          Compress-Archive -Path "$outDir/*" -DestinationPath $fullZip -CompressionLevel Optimal
+          Compress-Archive -Path "dist/*" -DestinationPath $distZip -CompressionLevel Optimal
+
+          $fullHash = (Get-FileHash $fullZip -Algorithm SHA256).Hash.ToLower()
+          $distHash = (Get-FileHash $distZip -Algorithm SHA256).Hash.ToLower()
+          $hasDll = Test-Path "$outDir/assets/FM27AssistantPlugin.dll"
+          $dllHash = if ($hasDll) { (Get-FileHash "$outDir/assets/FM27AssistantPlugin.dll" -Algorithm SHA256).Hash.ToLower() } else { "" }
+
+          $manifest = [ordered]@{
+            version = $ver
+            released_at = (Get-Date -Format "yyyy-MM-dd")
+            notes = "${{ steps.meta.outputs.notes }}"
+            requires_full_update = ("${{ steps.meta.outputs.requires_full }}" -eq "true")
+            zip_url = "$baseUrl/PranchetaPRO-v$ver-Win64.zip"
+            sha256 = $fullHash
+            hot_patch = [ordered]@{
+              dist_zip_url = "$baseUrl/dist-v$ver.zip"
+              dist_sha256 = $distHash
+              plugin_dll_url = if ($hasDll) { "$baseUrl/FM27AssistantPlugin.dll" } else { "" }
+              plugin_sha256 = $dllHash
+            }
+          }
+          $manifest | ConvertTo-Json -Depth 4 | Set-Content $manifestPath -Encoding UTF8
+
+      - name: Publicar GitHub Release (OTA Ao Vivo)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Prancheta PRO ${{ steps.meta.outputs.tag }}
+          body: |
+            ### Novidades da versão ${{ steps.meta.outputs.tag }}
+            ${{ steps.meta.outputs.notes }}
+
+            ---
+            **Instalação (novos usuários):**
+            1. Baixe `PranchetaPRO-v${{ steps.meta.outputs.version }}-Win64.zip` e extraia em uma pasta.
+            2. Execute `PranchetaPRO.exe` *(se o Windows SmartScreen exibir aviso, clique em **Mais informações → Executar assim mesmo**)*.
+            3. Clique em **Instalar / Verificar Plugin** dentro do app e abra o Football Manager 27.
+
+            *Usuários que já possuem o Prancheta PRO recebem esta atualização automaticamente dentro do aplicativo!*
+          files: |
+            release/PranchetaPRO-v${{ steps.meta.outputs.version }}-Win64.zip
+            release/dist-v${{ steps.meta.outputs.version }}.zip
+            release/manifest.json
+            assets/FM27AssistantPlugin.dll
