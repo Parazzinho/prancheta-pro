@@ -294,6 +294,12 @@ def build_staff_audit(club):
     weak_list = []
     overloaded_list = []
 
+    # Calcula média real do staff para adaptar a régua (clube de 4ª divisão com 2.5★ vs gigante europeu com 4.5★)
+    raw_stars_all = [round(ratings.get(k) / 4.0, 2) for k, _, _ in COACH_CATEGORIES if isinstance(ratings.get(k), (int, float))]
+    club_avg_stars = (sum(raw_stars_all) / len(raw_stars_all)) if raw_stars_all else 4.0
+    weak_star_cut = 3.75 if club_avg_stars >= 3.8 else max(2.0, round(club_avg_stars - 0.35, 2))
+    good_star_cut = 4.25 if club_avg_stars >= 3.8 else min(4.25, round(club_avg_stars + 0.35, 2))
+
     for key, label, focus_desc in COACH_CATEGORIES:
         r20 = ratings.get(key)
         stars = round(r20 / 4.0, 2) if isinstance(r20, (int, float)) else None
@@ -301,18 +307,18 @@ def build_staff_audit(club):
         wl_label, wl_tone = WORKLOAD_LABELS.get(wl_code, ("—", "ok"))
 
         status = "Excelente"
-        advice = "Qualidade e carga ideais."
+        advice = "Qualidade e carga ideais para o nível do clube."
         if wl_code is not None and wl_code >= 3:
             status = "Sobrecarregado"
             advice = f"Carga {wl_label}: realoque um preparador ou contrate apoio para {label}."
             overloaded_list.append(label)
-        elif stars is not None and stars < 3.75:
+        elif stars is not None and stars < weak_star_cut:
             status = "Gargalo Técnico"
-            advice = f"Abaixo de 4★ ({stars:.1f}★): contratar especialista em {label} acelera {focus_desc}."
+            advice = f"Abaixo da média do clube ({stars:.1f}★): contratar especialista em {label} acelera {focus_desc}."
             weak_list.append(label)
-        elif stars is not None and stars < 4.25:
+        elif stars is not None and stars < good_star_cut:
             status = "Bom (Melhorável)"
-            advice = f"{stars:.1f}★ — bom nível, pode subir para 4.5★+ se houver vaga no staff."
+            advice = f"{stars:.1f}★ — nível sólido para a divisão, pode evoluir se houver vaga no staff."
 
         categories.append({
             "key": key,

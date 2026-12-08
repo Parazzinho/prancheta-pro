@@ -47,6 +47,18 @@ def _attr_num(val, default=10.0):
     return default
 
 
+def _squad_baseline_attr(squad):
+    """Calcula a média real de atributos dos titulares (adapta o app de Série D até Champions League!)."""
+    starters = [p for p in (squad or []) if p.get("is_starter") and p.get("attributes")]
+    pool = starters if len(starters) >= 5 else [p for p in (squad or []) if p.get("attributes")]
+    vals = []
+    for p in pool:
+        a = p.get("attributes") or {}
+        if a:
+            vals.append(sum(a.values()) / len(a))
+    return round(sum(vals) / len(vals), 1) if vals else 12.0
+
+
 # =====================================================================
 # 1. DOSSIÊ DO PRÓXIMO ADVERSÁRIO (PRE-MATCH SCOUT)
 # =====================================================================
@@ -149,6 +161,8 @@ def build_opponent_dossier(snap):
         pass
 
     # Jogador-chave + Top 5 ameaças do elenco adversário (ordenados por valor de mercado real)
+    squad_avg = _squad_baseline_attr(snap.get("squad"))
+    elite_attr = min(15, max(11, int(round(squad_avg + 1.0))))
     key_ref = (res.get("key_p") or {}).get("__ref") if isinstance(res.get("key_p"), dict) else None
     p_items = (res.get("players") or {}).get("items", []) if isinstance(res.get("players"), dict) else []
     cand_refs = []
@@ -188,15 +202,15 @@ def build_opponent_dossier(snap):
             jump = _safe_int(pr.get(f"{idx}|jump"), 0) or 0
             tv_max = _safe_int(pr.get(f"{idx}|tv_max"), 0) or 0
             tags = []
-            if pace >= 15:
+            if pace >= elite_attr:
                 tags.append(f"Velocidade {pace}")
-            if drib >= 15:
+            if drib >= elite_attr:
                 tags.append(f"Drible {drib}")
-            if vis >= 15:
+            if vis >= elite_attr:
                 tags.append(f"Visão {vis}")
-            if fin >= 15:
+            if fin >= elite_attr:
                 tags.append(f"Finalização {fin}")
-            if jump >= 15:
+            if jump >= elite_attr:
                 tags.append(f"Jogo Aéreo {jump}")
             threats.append({
                 "name": nm,
@@ -230,7 +244,7 @@ def build_opponent_dossier(snap):
 
     # Plano de Jogo Pré-Partida (recomendações concretas)
     gameplan = []
-    key_threats_fast = [t for t in threats if t["pace"] >= 15]
+    key_threats_fast = [t for t in threats if t["pace"] >= elite_attr]
     key_player = threats[0] if threats else None
 
     if key_player:
@@ -447,11 +461,13 @@ def build_set_piece_plan(snap):
     def_aerial = sorted(pool, key=lambda x: x["scores"]["aerial"], reverse=True)[:4]
     def_counter = sorted([p for p in pool if p["name"] not in {d["name"] for d in def_aerial[:3]}], key=lambda x: x["scores"]["counter"], reverse=True)[:2]
 
+    squad_avg = _squad_baseline_attr(squad)
+    aerial_strong_cut = min(13.5, max(9.8, round(squad_avg - 0.5, 1)))
     avg_aerial = round(sum(x["scores"]["aerial"] for x in def_aerial[:3]) / max(1, len(def_aerial[:3])), 1)
     routine_tip = (
-        "Seu trio aéreo titular é muito forte — priorize cobranças fechadas (com efeito para dentro) no 1º Pau e centro da área."
-        if avg_aerial >= 13.5 else
-        "Seu time tem estatura aérea moderada — combine cobranças curtas ou na entrada da área com finalizadores de média distância."
+        "Seu trio aéreo titular está acima da média do elenco — priorize cobranças fechadas (com efeito para dentro) no 1º Pau e centro da área."
+        if avg_aerial >= aerial_strong_cut else
+        "Seu time tem estatura aérea moderada para a divisão — combine cobranças curtas ou na entrada da área com finalizadores de média distância."
     )
 
     return {
@@ -476,23 +492,36 @@ def get_live_match_companion(snap):
     next_match = club.get("next_match") or {}
     club_name = (club.get("name") or "").strip()
 
-    # Descoberta 100% passiva — nunca cria referência se não houver jogo rodando!
-    found = _get("/tree/find?refType=match&limit=5")
-    items = found.get("matches", found.get("items", [])) if isinstance(found, dict) else []
+    # Descoberta 100% passiva na árvore do FM27 (/tree/find retorna {matches: [{path, value: {__ref, refType}}]})
     match_ref = None
-    for it in items:
-        if isinstance(it, dict):
-            rh = it.get("refHandle") or it.get("__ref") or it.get("handle")
-            if rh:
-                match_ref = rh
-                break
+    try:
+        found = _get("/tree/find?refType=match&limit=15", timeout=10)
+        nodes = found.get("matches", found.get("results", found.get("items", []))) if isinstance(found, dict) else []
+        fallback_ref = None
+        for it in nodes:
+            if not isinstance(it, dict):
+                continue
+            v = it.get("value")
+            if isinstance(v, dict) and "__ref" in v:
+                rtype = (v.get("refType") or "").lower()
+                if rtype == "match":
+                    match_ref = v["__ref"]
+                    break
+                if not fallback_ref and "match" in rtype and "player" not in rtype and "highlight" not in rtype:
+                    fallback_ref = v["__ref"]
+            elif "__ref" in it:
+                fallback_ref = fallback_ref or it["__ref"]
+        if not match_ref:
+            match_ref = fallback_ref
+    except Exception:
+        match_ref = None
 
     if not match_ref:
         return {
             "ok": True,
             "is_live": False,
             "next_match": next_match,
-            "message": "Nenhuma partida ao vivo detectada no FM27 neste momento. Inicie o jogo no FM27 e clique em 'Atualizar' (ou ative o modo Ao Vivo) para receber alertas de substituições e postura em tempo real."
+            "message": "Nenhuma partida ao vivo detectada no FM27 neste momento. Entre na tela do jogo (pré-jogo ou bola rolando) e clique em 'Atualizar' ou ative o monitoramento automático."
         }
 
     m_batch = [
@@ -503,14 +532,17 @@ def get_live_match_companion(snap):
         {"id": "home_score", "ref": match_ref, "path": "MatchHomeScore"},
         {"id": "away_score", "ref": match_ref, "path": "MatchAwayScore"},
         {"id": "time_slice", "ref": match_ref, "path": "MatchCurrentTimeSlice"},
+        {"id": "playback", "ref": match_ref, "path": "MatchPlaybackTime"},
         {"id": "period", "ref": match_ref, "path": "MatchStatePeriod"},
         {"id": "is_home_human", "ref": match_ref, "path": "IsHomeTeamHuman"},
         {"id": "poss_5m", "ref": match_ref, "path": "MatchLastFiveMinutesPossession"},
         {"id": "red_cards", "ref": match_ref, "path": "MatchRedCardCount"},
         {"id": "feedback", "ref": match_ref, "path": "MatchAnalysisFeedback"},
         {"id": "on_pitch", "ref": match_ref, "path": "PlayerMatchStatsOnPitch"},
+        {"id": "home_players", "ref": match_ref, "path": "MatchHomeTeamPlayers"},
+        {"id": "away_players", "ref": match_ref, "path": "MatchAwayTeamPlayers"},
     ]
-    mr = _post("/batch", m_batch, timeout=12).get("results", {})
+    mr = _post("/batch", m_batch, timeout=14).get("results", {})
 
     home_name = clean_fm_text(mr.get("home_name")) or ""
     away_name = clean_fm_text(mr.get("away_name")) or ""
@@ -529,29 +561,47 @@ def get_live_match_companion(snap):
     is_home_human = bool(mr.get("is_home_human")) if mr.get("is_home_human") is not None else (club_name.lower() in home_name.lower())
     my_score = home_score if is_home_human else away_score
     opp_score = away_score if is_home_human else home_score
-    minute = _safe_int(mr.get("time_slice"), 0) or 0
-    if minute > 130:
-        minute = min(120, round(minute / 60))
 
-    # Tenta inspecionar jogadores em campo se disponível
+    # Extrair minuto real (MatchPlaybackTime pode vir como '62:14' ou segundos; MatchCurrentTimeSlice como segundos/minutos)
+    minute = 0
+    pb_val = mr.get("playback")
+    if isinstance(pb_val, str) and ":" in pb_val:
+        minute = _safe_int(pb_val.split(":")[0], 0) or 0
+    elif isinstance(pb_val, (int, float)) and pb_val > 0:
+        minute = min(125, round(pb_val / 60)) if pb_val > 130 else int(pb_val)
+    if minute == 0:
+        ts = _safe_int(mr.get("time_slice"), 0) or 0
+        minute = min(125, round(ts / 60)) if ts > 130 else ts
+
+    # Tenta inspecionar jogadores em campo (PlayerMatchStatsOnPitch com fallback para MatchHome/AwayTeamPlayers)
     pitch_players = []
     on_pitch = mr.get("on_pitch")
+    human_list = mr.get("home_players") if is_home_human else mr.get("away_players")
+    src_items = []
     if isinstance(on_pitch, dict) and on_pitch.get("items"):
-        p_refs = [it["__ref"] for it in on_pitch["items"][:22] if isinstance(it, dict) and "__ref" in it]
+        src_items = on_pitch["items"]
+    elif isinstance(human_list, dict) and human_list.get("items"):
+        src_items = human_list["items"]
+
+    if src_items:
+        p_refs = [it["__ref"] for it in src_items[:24] if isinstance(it, dict) and "__ref" in it]
         if p_refs:
             pb = []
             for idx, rh in enumerate(p_refs):
                 for prop in ("Name", "Person.Name", "Condition", "MatchRating", "Rating", "YellowCards", "Goals", "Team.Name"):
                     pb.append({"id": f"{idx}|{prop}", "ref": rh, "path": prop})
-            pr = _post("/batch", pb, timeout=12).get("results", {})
+            pr = _post("/batch", pb, timeout=14).get("results", {})
+            seen_p = set()
             for idx in range(len(p_refs)):
                 nm = clean_fm_text(pr.get(f"{idx}|Name") or pr.get(f"{idx}|Person.Name"))
-                if not nm:
+                if not nm or nm in seen_p:
                     continue
                 t_nm = clean_fm_text(pr.get(f"{idx}|Team.Name")) or ""
                 if t_nm and club_name and club_name.lower() not in t_nm.lower():
                     continue
-                cond = _safe_float(pr.get(f"{idx}|Condition"), 100.0)
+                seen_p.add(nm)
+                raw_c = pr.get(f"{idx}|Condition")
+                cond = _safe_float(raw_c, 100.0)
                 if 0 < cond <= 1.0:
                     cond = round(cond * 100)
                 elif cond > 100:
@@ -560,10 +610,11 @@ def get_live_match_companion(snap):
                 yc = _safe_int(pr.get(f"{idx}|YellowCards"), 0) or 0
                 pitch_players.append({
                     "name": nm,
-                    "condition": int(cond),
+                    "condition": max(0, min(100, int(cond))),
                     "rating": round(rating, 1) if rating > 0 else None,
                     "yellow_card": yc > 0,
                 })
+            pitch_players.sort(key=lambda x: x["condition"])
 
     # Recomendações de beira de campo em tempo real
     advice = []

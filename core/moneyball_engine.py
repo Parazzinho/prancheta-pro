@@ -475,10 +475,17 @@ def run_moneyball_scan(snap, max_scan=150):
                     parsed_attrs[pt_label] = v
             cand["attributes"] = parsed_attrs
 
-    # 6. CÁLCULO DO ÍNDICE MONEYBALL (Estilo + Posição + Custo-Benefício + Curva de Idade)
+    # 6. CÁLCULO DO ÍNDICE MONEYBALL (Estilo + Posição + Custo-Benefício + Curva de Idade — adaptável a qualquer divisão!)
     style_w = style_info["weights"]
     scored = []
-    budget_eur = transfer_budget if transfer_budget > 0 else 20_000_000
+    # Respeita orçamento real (inclusive €0 para clubes pequenos focarem em agentes livres!)
+    budget_eur = max(0, int(transfer_budget or 0))
+    starter_avgs = [
+        sum((p.get("attributes") or {}).values()) / len(p.get("attributes") or {})
+        for p in squad if p.get("is_starter") and p.get("attributes")
+    ]
+    squad_avg_attr = (sum(starter_avgs) / len(starter_avgs)) if starter_avgs else 12.5
+    club_fit_baseline = max(42.0, min(72.0, (squad_avg_attr / 20.0) * 100.0))
 
     for cand in deep_pool:
         attrs = cand.get("attributes") or {}
@@ -513,9 +520,11 @@ def run_moneyball_scan(snap, max_scan=150):
         elif is_free:
             cost_efficiency = 95.0
         else:
-            price_m = max(0.5, max_val / 1_000_000.0)
-            # Curva suave: jogador com fit 78% por €10M ganha muito mais eficiência que fit 84% por €120M
-            raw_eff = (tactical_fit / (price_m ** 0.36)) * 2.15
+            # Escala relativa ao bolso real do clube (funciona de €50k na Série D até €150M na Europa!)
+            price_m = max(0.05, max_val / 1_000_000.0)
+            ref_scale = max(0.15, (budget_eur / 1_000_000.0) if budget_eur > 0 else 0.5)
+            rel_cost = max(0.25, price_m / ref_scale)
+            raw_eff = (tactical_fit / (rel_cost ** 0.34)) * 1.35
             cost_efficiency = min(98.0, max(20.0, raw_eff))
             if is_expiring:
                 cost_efficiency = min(99.0, cost_efficiency + 14.0)
@@ -546,15 +555,18 @@ def run_moneyball_scan(snap, max_scan=150):
 
         moneyball_index = round(min(99.0, tactical_fit * 0.45 + cost_efficiency * 0.32 + age_score * 0.23 + need_boost), 1)
 
-        # Categoria principal
+        # Categoria principal (limiar adaptável à divisão real do clube!)
         tags = []
+        mb_fit_cut = max(48.0, club_fit_baseline - 2.0)
+        young_fit_cut = max(45.0, club_fit_baseline - 4.0)
+        upgrade_fit_cut = max(52.0, club_fit_baseline + 4.0)
         if is_free or is_expiring:
             tags.append("Fim de Contrato")
-        if within_budget and age <= 30 and tactical_fit >= 66 and moneyball_index >= 70:
+        if within_budget and age <= 30 and tactical_fit >= mb_fit_cut and moneyball_index >= max(58.0, club_fit_baseline):
             tags.append("Moneyball")
-        if age <= 23 and tactical_fit >= 64:
+        if age <= 23 and tactical_fit >= young_fit_cut:
             tags.append("Jovem / Sucessor")
-        if need_info and not is_not_for_sale and tactical_fit >= max(72.0, (need_info.get("starter_te") or 65) + 5):
+        if need_info and not is_not_for_sale and tactical_fit >= upgrade_fit_cut:
             tags.append("Upgrade Titular")
 
         if "Moneyball" in tags:

@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prancheta PRO — Inteligência Tática em Tempo Real para FM27</title>
+  <meta name="description" content="Assistente gratuito para Football Manager 27: automatize treinos direto no jogo, analise xG e conflitos táticos, descubra achados Moneyball e domine da Série D à Champions League." />
+  <meta property="og:title" content="Prancheta PRO — Inteligência Tática para FM27" />
+  <meta property="og:description" content="Treinos aplicados direto no jogo, Dossiê do Adversário, Bolas Paradas, Moneyball e Beira de Campo ao vivo. 100% gratuito para Windows (Steam, Epic e Xbox)." />
+  <meta property="og:image" content="https://parazzinho.github.io/prancheta-pro/logo.png" />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" type="image/png" href="./logo.png" />
+  <style>
+    :root {
+      --bg: #090d16;
+      --card: #101726;
+      --border: #1d2a45;
+      --emerald: #10b981;
+      --emerald-hi: #34d399;
+      --sky: #38bdf8;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 50% -10%, rgba(16,185,129,0.14), transparent 45%), var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 22px 0; border-bottom: 1px solid rgba(29,42,69,0.7);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: #fff; }
+    .brand img { width: 42px; height: 42px; border-radius: 12px; border: 1px solid rgba(16,185,129,0.4); }
+    .brand-name { font-weight: 900; font-size: 18px; letter-spacing: -0.02em; display: flex; align-items: center; gap: 8px; }
+    .badge-pro { background: var(--emerald); color: #052e16; font-size: 10px; font-weight: 900; padding: 2px 7px; border-radius: 6px; letter-spacing: 0.06em; }
+    .nav-links { display: flex; gap: 18px; align-items: center; }
+    .nav-links a { color: var(--muted); text-decoration: none; font-size: 13px; font-weight: 700; transition: color 0.15s; }
+    .nav-links a:hover { color: #fff; }
+
+    .hero { text-align: center; padding: 72px 0 56px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.32);
+      color: var(--emerald-hi); font-size: 12px; font-weight: 800;
+      padding: 6px 14px; border-radius: 999px; margin-bottom: 22px;
+    }
+    h1 {
+      font-size: clamp(32px, 5vw, 54px); font-weight: 900; letter-spacing: -0.03em;
+      line-height: 1.08; max-width: 820px; margin: 0 auto 18px;
+    }
+    h1 span { color: var(--emerald-hi); }
+    .hero p { color: var(--muted); font-size: 17px; max-width: 660px; margin: 0 auto 32px; }
+    .cta-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-bottom: 24px; }
+    .btn-primary {
+      display: inline-flex; align-items: center; gap: 10px;
+      background: var(--emerald); color: #052e16; font-weight: 900; font-size: 15px;
+      padding: 15px 28px; border-radius: 14px; text-decoration: none;
+      box-shadow: 0 12px 32px rgba(16,185,129,0.28); transition: transform 0.15s, background 0.15s;
+    }
+    .btn-primary:hover { background: var(--emerald-hi); transform: translateY(-1px); }
+    .btn-secondary {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: var(--card); color: #e2e8f0; border: 1px solid var(--border);
+      font-weight: 800; font-size: 14px; padding: 15px 22px; border-radius: 14px;
+      text-decoration: none; transition: border-color 0.15s;
+    }
+    .btn-secondary:hover { border-color: var(--emerald); color: #fff; }
+    .meta-strip {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 22px;
+      color: var(--muted); font-size: 12px; font-weight: 700;
+    }
+    .meta-strip strong { color: #fff; }
+
+    .section { padding: 52px 0; }
+    .section-title { text-align: center; font-size: 26px; font-weight: 900; margin-bottom: 10px; }
+    .section-sub { text-align: center; color: var(--muted); font-size: 14px; margin-bottom: 36px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 18px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+      padding: 22px; transition: border-color 0.2s;
+    }
+    .card:hover { border-color: rgba(16,185,129,0.45); }
+    .card-tag { font-size: 11px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.08em; color: var(--emerald-hi); margin-bottom: 8px; }
+    .card h3 { font-size: 16px; font-weight: 800; margin-bottom: 8px; color: #fff; }
+    .card p { font-size: 13px; color: var(--muted); }
+
+    .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 18px; }
+    .step-num {
+      width: 32px; height: 32px; border-radius: 10px;
+      background: rgba(16,185,129,0.16); border: 1px solid rgba(16,185,129,0.35);
+      color: var(--emerald-hi); font-weight: 900; font-size: 14px;
+      display: flex; align-items: center; justify-content: center; margin-bottom: 12px;
+    }
+    .note-box {
+      margin-top: 26px; padding: 18px 22px; border-radius: 16px;
+      background: rgba(56,189,248,0.08); border: 1px solid rgba(56,189,248,0.28);
+      font-size: 13px; color: #cbd5e1;
+    }
+    .note-box strong { color: #fff; }
+    footer {
+      text-align: center; padding: 36px 0 48px; border-top: 1px solid var(--border);
+      color: #64748b; font-size: 12px;
+    }
+    footer a { color: var(--emerald-hi); text-decoration: none; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <a class="brand" href="#">
+        <img src="./logo.png" alt="Logo Prancheta PRO" />
+        <span class="brand-name">Prancheta <span class="badge-pro">PRO</span></span>
+      </a>
+      <nav class="nav-links">
+        <a href="#recursos">Recursos</a>
+        <a href="#instalar">Como Instalar</a>
+        <a href="https://github.com/Parazzinho/prancheta-pro/releases" target="_blank">Releases</a>
+      </nav>
+    </header>
+
+    <section class="hero">
+      <div class="pill">⚡ Dados 100% ao vivo no Football Manager 27 • Da Série D à Champions</div>
+      <h1>Seu Departamento de <span>Inteligência Tática</span> dentro do FM27</h1>
+      <p>
+        Automatize treinos coletivos e individuais direto no jogo, audite xG e conflitos táticos,
+        prepare o dossiê do adversário e descubra achados Moneyball com dados reais do seu save.
+      </p>
+      <div class="cta-row">
+        <a id="dl-btn" class="btn-primary" href="https://github.com/Parazzinho/prancheta-pro/releases/latest">
+          ⬇ Baixar Prancheta PRO <span id="ver-label">v2.3.0</span> (Grátis)
+        </a>
+        <a class="btn-secondary" href="https://github.com/Parazzinho/prancheta-pro" target="_blank">
+          Ver no GitHub
+        </a>
+      </div>
+      <div class="meta-strip">
+        <span>Windows 10/11 (64-bit)</span>
+        <span>Steam • Epic Games • Xbox / Game Pass</span>
+        <span>100% Offline + Auto-Update</span>
+        <span id="dl-counter">Downloads oficiais: <strong id="dl-count">—</strong></span>
+      </div>
+    </section>
+
+    <section id="recursos" class="section">
+      <h2 class="section-title">12 Módulos Conectados Ao Vivo ao Seu Save</h2>
+      <p class="section-sub">Sem exportar planilhas, sem chute — leitura e calibração adaptadas do menor time até gigantes europeus.</p>
+      <div class="grid">
+        <div class="card">
+          <div class="card-tag">Automação Real</div>
+          <h3>Treinos Coletivos & Individuais em 1 Clique</h3>
+          <p>Lê a Eficácia Tática oficial do FM27 e aplica o plano mensal (4 semanas) e focos individuais diretamente dentro do jogo, com escudo anti-lesões exclusivo para dias de jogo.</p>
+        </div>
+        <div class="card">
+          <div class="card-tag">Tática & Desempenho</div>
+          <h3>Análise de Partidas, xG & Conflitos</h3>
+          <p>Audita seus últimos jogos (xG pró/contra, posse, pontaria) e alerta conflitos oficiais de função na sua tática para você corrigir antes de perder pontos.</p>
+        </div>
+        <div class="card">
+          <div class="card-tag">Preparação de Jogo</div>
+          <h3>Dossiê Rival & Bolas Paradas</h3>
+          <p>Mapeia as ameaças do próximo adversário com plano de jogo pronto e calcula automaticamente seus melhores cobradores e posicionamento em escanteios.</p>
+        </div>
+        <div class="card">
+          <div class="card-tag">Dia de Jogo</div>
+          <h3>Beira de Campo Ao Vivo & Rodízio</h3>
+          <p>Monitora a partida em tempo real sugerindo substituições por fadiga/cartões e indica qual titular poupar no dia do jogo (nunca sugere lesionados ou de férias).</p>
+        </div>
+        <div class="card">
+          <div class="card-tag">Recrutamento</div>
+          <h3>Moneyball & Plano de Janela</h3>
+          <p>Escaneia sua Base de Dados do FM27 respeitando o bolso real do clube (de €0 com agentes livres até €150M), com comparador 1v1 e projeção de caixa pós-vendas.</p>
+        </div>
+        <div class="card">
+          <div class="card-tag">Gestão Executiva</div>
+          <h3>Vestiário, Base & Empréstimos</h3>
+          <p>Termômetro de ambiente, apoio ao treinador e hierarquia completa, além de acompanhar promessas prontas para subir ao principal e atletas emprestados.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="instalar" class="section">
+      <h2 class="section-title">Instalação em 30 Segundos</h2>
+      <p class="section-sub">E depois você nunca mais precisa baixar o executável — as melhorias chegam sozinhas pelo Auto-Updater.</p>
+      <div class="steps">
+        <div class="card">
+          <div class="step-num">1</div>
+          <h3>Baixe e Extraia</h3>
+          <p>Baixe o arquivo <strong>PranchetaPRO-Win64.zip</strong>, extraia em uma pasta fixa e abra o <strong>PranchetaPRO.exe</strong>.</p>
+        </div>
+        <div class="card">
+          <div class="step-num">2</div>
+          <h3>Instale o Plugin em 1 Clique</h3>
+          <p>Clique em <strong>Instalar / Verificar Plugin</strong>. Ele encontra seu FM27 automaticamente (Steam, Epic ou Xbox) e instala o BepInEx 6.</p>
+        </div>
+        <div class="card">
+          <div class="step-num">3</div>
+          <h3>Abra o FM27 e Jogue</h3>
+          <p>Carregue seu save normalmente. Em segundos o Prancheta PRO conecta ao vivo — sem precisar fazer mais nada!</p>
+        </div>
+      </div>
+      <div class="note-box">
+        <strong>Sobre o aviso do Windows SmartScreen:</strong> por ser um projeto independente da comunidade sem certificado comercial pago, o Windows pode exibir <em>"O Windows protegeu o computador"</em> na primeira execução. Basta clicar em <strong>Mais informações → Executar assim mesmo</strong>. Todo o código é aberto e auditável no GitHub.
+      </div>
+    </section>
+
+    <footer>
+      Feito para a comunidade de Football Manager •
+      <a href="https://github.com/Parazzinho/prancheta-pro" target="_blank">GitHub Oficial</a> •
+      <a href="https://github.com/Parazzinho/prancheta-pro/releases" target="_blank">Todas as Versões</a>
+    </footer>
+  </div>
+
+  <script>
+    (async () => {
+      try {
+        const res = await fetch('https://api.github.com/repos/Parazzinho/prancheta-pro/releases');
+        if (!res.ok) return;
+        const releases = await res.json();
+        if (!Array.isArray(releases) || releases.length === 0) return;
+
+        let totalDownloads = 0;
+        for (const rel of releases) {
+          for (const a of (rel.assets || [])) {
+            if ((a.name || '').toLowerCase().includes('pranchetapro') && (a.name || '').toLowerCase().endsWith('.zip')) {
+              totalDownloads += (a.download_count || 0);
+            }
+          }
+        }
+        const latest = releases[0];
+        const verEl = document.getElementById('ver-label');
+        const btnEl = document.getElementById('dl-btn');
+        const cntEl = document.getElementById('dl-count');
+        if (verEl && latest.tag_name) verEl.textContent = latest.tag_name;
+        const zipAsset = (latest.assets || []).find(a => (a.name || '').toLowerCase().includes('pranchetapro') && (a.name || '').toLowerCase().endsWith('.zip'));
+        if (btnEl && zipAsset && zipAsset.browser_download_url) btnEl.href = zipAsset.browser_download_url;
+        if (cntEl) cntEl.textContent = totalDownloads.toLocaleString('pt-BR');
+      } catch {}
+    })();
+  </script>
+</body>
+</html>

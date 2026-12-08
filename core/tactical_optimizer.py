@@ -293,7 +293,17 @@ def build_optimization_plan(club, squad, analyzed_squad, live_schedule, horizon=
                     })
                     team_bonding_added = True
 
-    # 2. PLANO INDIVIDUAL (Ignora jogadores em Férias/Lesionados; aplica escudo inteligente contra lesões!)
+    # 2. PLANO INDIVIDUAL (Ignora jogadores em Férias/Lesionados; adapta limiar de gargalo ao nível REAL do clube!)
+    starter_attr_avgs = [
+        sum((x.get("attributes") or {}).values()) / len(x.get("attributes") or {})
+        for x in squad if x.get("is_starter") and x.get("attributes")
+    ]
+    club_avg_attr = (sum(starter_attr_avgs) / len(starter_attr_avgs)) if starter_attr_avgs else 13.5
+    # Em clubes grandes (avg ~14.5) mantém 11/12/13; em clubes pequenos (avg ~9.0) adapta p/ ~7/8/9!
+    tier_shift = min(0.0, club_avg_attr - 13.5)
+    adaptive_focus_max = max(6, int(round(cfg["focus_bottleneck_max"] + tier_shift)))
+    adaptive_severe_max = max(5, int(round(10 + tier_shift)))
+
     individual_changes = []
     for p, a in zip(squad, analyzed_squad):
         if not p.get("is_available", True) or p.get("is_on_holiday") or p.get("is_injured"):
@@ -386,8 +396,8 @@ def build_optimization_plan(club, squad, analyzed_squad, live_schedule, horizon=
             # Só mexe no foco se o gargalo for realmente relevante:
             # - Sem foco ativo: sugere se gargalo <= limite do perfil (ex: <= 12)
             # - Já tem foco ativo: SÓ troca se o gargalo for severo (<= 10), evitando trocar foco toda semana!
-            bn_num = bn_val if isinstance(bn_val, (int, float)) else 13
-            should_suggest_focus = (not has_active_focus and bn_num <= cfg["focus_bottleneck_max"]) or (has_active_focus and bn_num <= 10)
+            bn_num = bn_val if isinstance(bn_val, (int, float)) else (adaptive_focus_max + 1)
+            should_suggest_focus = (not has_active_focus and bn_num <= adaptive_focus_max) or (has_active_focus and bn_num <= adaptive_severe_max)
             if should_suggest_focus:
                 actions.append({
                     "kind": "focus",
@@ -395,7 +405,7 @@ def build_optimization_plan(club, squad, analyzed_squad, live_schedule, horizon=
                     "current": "Nenhum" if cur_focus in ("---", "") else cur_focus,
                     "recommended": fm_focus_name,
                     "recommended_id": fm_focus_id,
-                    "priority": "Alta" if (p.get("is_starter") and bn_num <= 11) else "Média",
+                    "priority": "Alta" if (p.get("is_starter") and bn_num <= (adaptive_focus_max - 1)) else "Média",
                     "reason": f"Gargalo real para '{picked_role}': {bn_attr} ({bn_num}/20). {focus_desc}."
                 })
 

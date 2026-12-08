@@ -90,13 +90,29 @@ def build_window_planner(snap):
         extra_batch.append({"id": f"{idx}|pt_exp", "ref": rh, "path": "ExpectedPlayingTimeDescriptionText"})
     ex_res = _post("/batch", extra_batch, timeout=15).get("results", {}) if extra_batch else {}
 
-    # Profundidade por grupo posicional
-    ideal_depth = {"GK": 2, "CB": 4, "FB": 4, "DM": 2, "CM": 4, "AM": 2, "W": 4, "ST": 2}
+    # Benchmarks relativos ao nível REAL do clube (funciona de Série D até Champions League!)
+    starter_avgs = [
+        sum((p.get("attributes") or {}).values()) / len(p.get("attributes") or {})
+        for p in squad if p.get("is_starter") and p.get("attributes")
+    ]
+    all_avgs = [
+        sum((p.get("attributes") or {}).values()) / len(p.get("attributes") or {})
+        for p in squad if p.get("attributes")
+    ]
+    squad_avg_attr = round(sum(starter_avgs) / len(starter_avgs), 1) if starter_avgs else (round(sum(all_avgs) / len(all_avgs), 1) if all_avgs else 12.0)
+
+    wages_sorted = sorted([int(p.get("wage_value") or 0) for p in squad if (p.get("wage_value") or 0) > 0])
+    median_wage = wages_sorted[len(wages_sorted) // 2] if wages_sorted else 5_000
+    vals_sorted = sorted([int(p.get("max_value") or 0) for p in squad if (p.get("max_value") or 0) > 0])
+    median_value = vals_sorted[len(vals_sorted) // 2] if vals_sorted else 250_000
+
+    # Profundidade por grupo posicional (usando chaves oficiais PT do classify_pos_groups!)
+    ideal_depth = {"GR": 2, "ZAG": 4, "LAT": 4, "VOL": 2, "MEI": 4, "PON": 4, "ATA": 2}
     group_counts = {g: [] for g in ideal_depth}
     for p in squad:
         pos_str = p.get("natural_position") or p.get("position") or ""
         grps = classify_pos_groups(pos_str)
-        primary = grps[0] if grps else "CM"
+        primary = grps[0] if grps else "MEI"
         if primary in group_counts:
             group_counts[primary].append(p)
 
@@ -138,12 +154,15 @@ def build_window_planner(snap):
         pt_exp = clean_fm_text(ex_res.get(f"{idx}|pt_exp")) or ""
         pos_str = p.get("natural_position") or p.get("position") or ""
         grps = classify_pos_groups(pos_str)
-        primary_g = grps[0] if grps else "CM"
+        primary_g = grps[0] if grps else "MEI"
         attrs = p.get("attributes") or {}
-        avg_a = round(sum(attrs.values()) / max(1, len(attrs)), 1) if attrs else 12.0
+        avg_a = round(sum(attrs.values()) / max(1, len(attrs)), 1) if attrs else squad_avg_attr
 
         reasons = []
         sell_score = 0
+        high_reserve_wage = max(500, int(median_wage * 1.15))
+        min_veteran_val = max(25_000, int(median_value * 0.35))
+        min_fee_sell_now = max(50_000, int(median_value * 0.45))
 
         if not is_starter and age >= 28:
             reasons.append(f"Reserva experiente ({age}a)")
@@ -152,7 +171,7 @@ def build_window_planner(snap):
             reasons.append(f"Excesso em {POS_GROUP_LABELS.get(primary_g, primary_g)}")
             sell_score += 26
 
-        if age >= 32 and max_val >= 2_000_000:
+        if age >= 32 and max_val >= min_veteran_val:
             reasons.append(f"Última janela para lucrar ({age}a)")
             sell_score += 24 if not is_starter else 14
 
@@ -160,19 +179,19 @@ def build_window_planner(snap):
             reasons.append(f"Contrato curto ({months_left}m)")
             sell_score += 25
 
-        if not is_starter and wage_v >= 60_000:
-            reasons.append(f"Salário alto para reserva ({p.get('wage_text')})")
+        if not is_starter and wage_v >= high_reserve_wage:
+            reasons.append(f"Salário acima da mediana p/ reserva ({p.get('wage_text')})")
             sell_score += 22
 
         if interested > 0 and not is_starter:
             reasons.append(f"{interested} clube(s) interessado(s)")
             sell_score += 18
 
-        if not is_starter and avg_a < 12.2 and age >= 23:
-            reasons.append(f"Média técnica abaixo do elenco ({avg_a})")
-            sell_score += 15
+        if not is_starter and avg_a < (squad_avg_attr - 1.4) and age >= 23:
+            reasons.append(f"Média técnica abaixo do elenco ({avg_a} vs {squad_avg_attr})")
+            sell_score += 16
 
-        if sell_score >= 28 and (max_val > 0 or wage_v >= 30_000):
+        if sell_score >= 28 and (max_val > 0 or wage_v >= max(400, int(median_wage * 0.7))):
             est_fee = int(max_val * 0.78) if max_val > 0 else 0
             sell_candidates.append({
                 "name": p["name"],
@@ -189,7 +208,7 @@ def build_window_planner(snap):
                 "playing_time": pt_exp,
                 "sell_score": sell_score,
                 "reasons": reasons[:3],
-                "action": "Vender Agora" if est_fee >= 3_000_000 else ("Negociar / Aliviar Folha" if wage_v >= 40_000 else "Emprestar ou Vender"),
+                "action": "Vender Agora" if est_fee >= min_fee_sell_now else ("Negociar / Aliviar Folha" if wage_v >= high_reserve_wage else "Emprestar ou Vender"),
             })
 
     sell_candidates.sort(key=lambda x: (-x["sell_score"], -x["estimated_fee"]))
@@ -202,17 +221,22 @@ def build_window_planner(snap):
     # Plano de reinvestimento nas posições carentes
     deficit_groups.sort(key=lambda x: (x["count"] - x["ideal"], -x["avg_age"]))
     reinvestment_plan = []
-    targets = deficit_groups[:3] if deficit_groups else [{"group": "CM", "label": "Meio-Campo / Profundidade", "reason": "Elevar o teto técnico dos titulares"}]
+    targets = deficit_groups[:3] if deficit_groups else [{"group": "MEI", "label": "Meio-Campo / Profundidade", "reason": "Elevar o teto técnico dos titulares"}]
     weights = [0.45, 0.35, 0.20][:len(targets)]
     w_sum = sum(weights)
     for t, w in zip(targets, weights):
         alloc = int(projected_budget * (w / w_sum)) if projected_budget > 0 else 0
+        tip = (
+            "Priorize jogadores Livres (custo zero), fim de contrato ou empréstimos sem taxa para reforçar o setor sem comprometer o caixa."
+            if alloc < 100_000 else
+            "Priorize perfis Sub-24 com alta nota Moneyball ou contratos ≤ 12m para maximizar retorno esportivo e revenda."
+        )
         reinvestment_plan.append({
             "group": t["group"],
             "label": t["label"],
             "reason": t["reason"],
             "allocated_budget": alloc,
-            "tip": "Priorize perfis Sub-24 com nota Moneyball ≥ 72 ou contratos ≤ 12m para maximizar retorno."
+            "tip": tip,
         })
 
     return {
@@ -322,6 +346,13 @@ def build_youth_and_loans(snap):
             })
         loaned_players.sort(key=lambda x: (-(x["avg_rating"] or 0), -x["appearances"]))
 
+    # Referência real do time principal para detectar promessas prontas (funciona em qualquer divisão!)
+    squad_main = snap.get("squad") or []
+    st_avgs = [sum((p.get("attributes") or {}).values()) / len(p.get("attributes") or {}) for p in squad_main if p.get("is_starter") and p.get("attributes")]
+    first_team_avg = round(sum(st_avgs) / len(st_avgs), 1) if st_avgs else 12.0
+    main_vals = sorted([int(p.get("max_value") or 0) for p in squad_main if (p.get("max_value") or 0) > 0])
+    median_main_val = main_vals[len(main_vals) // 2] if main_vals else 500_000
+
     # 2B. Promessas (Ones To Watch) + Base precisando de atenção + Sugeridos para Empréstimo
     def _fetch_youth_list(ref_list, default_tag):
         if not ref_list:
@@ -356,7 +387,7 @@ def build_youth_and_loans(snap):
             ]
             core_avg = round(sum(core_vals) / len(core_vals), 1) if core_vals else None
             val_max = _safe_int(yr.get(f"{i}|val_max"), 0) or 0
-            ready = (core_avg is not None and core_avg >= 12.6) or (val_max >= 5_000_000)
+            ready = (core_avg is not None and core_avg >= (first_team_avg - 1.5)) or (median_main_val > 0 and val_max >= int(median_main_val * 0.45))
             out.append({
                 "name": nm,
                 "age": age,

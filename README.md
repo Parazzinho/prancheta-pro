@@ -1,6 +1,11 @@
 # Prancheta PRO
 
-Assistente tático, de treinos, scouting Moneyball e gestão de clube **em tempo real** para **Football Manager 27** (Windows).
+![Downloads](https://img.shields.io/github/downloads/Parazzinho/prancheta-pro/total?style=flat-square&color=10b981&label=Downloads)
+![Release](https://img.shields.io/github/v/release/Parazzinho/prancheta-pro?style=flat-square&color=38bdf8&label=Vers%C3%A3o)
+
+**Página oficial de download:** https://parazzinho.github.io/prancheta-pro/
+
+Assistente tático, de treinos, scouting Moneyball e gestão de clube **em tempo real** para **Football Manager 27** (Windows) — funciona da Série D à Champions League.
 
 ## Recursos Principais
 - **100% Ao Vivo no FM27** (Steam, Epic Games e Xbox/Game Pass) com instalação de plugin em 1 clique.

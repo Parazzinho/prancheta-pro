@@ -28,7 +28,7 @@ import zipfile
 
 from plugin_installer import get_install_status
 
-APP_VERSION = "2.2.1"
+APP_VERSION = "2.3.0"
 
 
 def _get_app_root():
@@ -205,6 +205,16 @@ class AutoUpdater:
             return _http_get_json(manifest_url, timeout=8)
 
         if gh_repo:
+            # Caminho principal via CDN do GitHub (sem limite de API rate-limit!)
+            direct_manifest = f"https://github.com/{gh_repo}/releases/latest/download/manifest.json"
+            try:
+                m = _http_get_json(direct_manifest, timeout=8)
+                if isinstance(m, dict) and m.get("version"):
+                    return m
+            except Exception:
+                pass
+
+            # Fallback via GitHub Releases API (caso release antiga nao tenha manifest.json)
             api_url = f"https://api.github.com/repos/{gh_repo}/releases/latest"
             rel = _http_get_json(api_url, timeout=8)
             tag = str(rel.get("tag_name") or "").lstrip("vV")
